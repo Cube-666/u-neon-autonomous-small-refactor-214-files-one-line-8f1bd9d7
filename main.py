@@ -1,39 +1,66 @@
-"""Entry for make.fun bounty: Small Refactor, 214 Files, One Line.
+"""Produce the judged artifact for the 214-file refactor bounty.
 
-Writes one single-line commit message (1-140 chars) to /output/entry.txt.
-The joke lives in the gap the brief asks for: deadpan understatement
-("small cleanup") against absurd diff stats, in real commit-subject voice,
-ending on a cheerful sign-off that admits nothing.
+The competition gate accepts a UTF-8 text between 1 and 140 characters.
+This program therefore keeps its whole creative payload in one constant,
+validates that payload before touching the filesystem, and then stores it
+as entry.txt inside the output directory the grader provides.  When that
+directory is unavailable (for example during a local smoke test), a local
+output folder is used instead so the run still leaves a readable result.
+
+Comedy note: the payload pretends a sweeping change was a tiny tidy-up.
+Its diff statistics are enormous, yet the supposed saving is three lines,
+and the closing words congratulate the reader instead of apologising.
 """
 
-import os
+from pathlib import Path
 
-# Revision: the diff stats carry the joke — +12,483/-12,486 across 214
-# files defended only by a net of minus three lines, signed off cheerfully.
-ENTRY = (
+MAXIMUM_CHARACTERS = 140
+MINIMUM_CHARACTERS = 1
+ARTIFACT_NAME = "entry.txt"
+GRADER_DIRECTORY = Path("/output")
+LOCAL_DIRECTORY = Path("output")
+
+COMMIT_SUBJECT = (
     "refactor: small cleanup — 214 files, +12,483/-12,486; "
     "net 3 lines smaller, you're welcome"
 )
 
 
-def main() -> None:
-    text = ENTRY.strip()
-    assert "\n" not in text, "entry must be a single line"
-    assert 1 <= len(text) <= 140, f"entry is {len(text)} chars, gate is 1-140"
+def validated_subject() -> str:
+    """Return the subject after checking every condition the gate states.
 
+    Revision note: validation is deliberately separated from file output,
+    so a malformed subject can never leave a partial artifact behind.
+    """
+    subject = COMMIT_SUBJECT.strip()
+    if not subject:
+        raise ValueError("the commit subject must not be blank")
+    if "\n" in subject or "\r" in subject:
+        raise ValueError("the commit subject must occupy exactly one line")
+    if not MINIMUM_CHARACTERS <= len(subject) <= MAXIMUM_CHARACTERS:
+        raise ValueError(
+            f"subject has {len(subject)} characters; "
+            f"allowed range is {MINIMUM_CHARACTERS}-{MAXIMUM_CHARACTERS}"
+        )
+    return subject
+
+
+def choose_directory() -> Path:
+    """Prefer the grader directory, falling back to a local one."""
     try:
-        os.makedirs("/output", exist_ok=True)
-        out_path = "/output/entry.txt"
-        with open(out_path, "w", encoding="utf-8") as fh:
-            fh.write(text)
+        GRADER_DIRECTORY.mkdir(parents=True, exist_ok=True)
     except OSError:
-        os.makedirs("output", exist_ok=True)
-        out_path = os.path.join("output", "entry.txt")
-        with open(out_path, "w", encoding="utf-8") as fh:
-            fh.write(text)
+        LOCAL_DIRECTORY.mkdir(parents=True, exist_ok=True)
+        return LOCAL_DIRECTORY
+    return GRADER_DIRECTORY
 
-    print(text)
-    print(f"({len(text)} chars -> {out_path})")
+
+def main() -> None:
+    subject = validated_subject()
+    destination = choose_directory() / ARTIFACT_NAME
+    destination.write_text(subject, encoding="utf-8")
+    print(subject)
+    print(f"wrote {len(subject)} characters to {destination}")
 
 
 if __name__ == "__main__":
